@@ -33,6 +33,14 @@ impl JsValue {
     /// For more information, check <https://tc39.es/ecma262/#sec-strict-equality-comparison>.
     #[must_use]
     pub fn strict_equals(&self, other: &Self) -> bool {
+        // Fast path: bit-identical values are strictly equal, except `NaN`,
+        // which is never strictly equal to itself. This skips building both
+        // `JsVariant`s (and cloning their pointer payloads) for the very common
+        // `int === int`, same-object, and same-string cases.
+        if self.0.bit_equals(&other.0) {
+            return !self.0.is_nan();
+        }
+
         // 1. If Type(x) is different from Type(y), return false.
         if self.get_type() != other.get_type() {
             return false;
@@ -184,6 +192,13 @@ impl JsValue {
     /// [spec]: https://tc39.es/ecma262/#sec-samevalue
     #[must_use]
     pub fn same_value(x: &Self, y: &Self) -> bool {
+        // Fast path: bit-identical values are the same value (including `NaN`,
+        // which is `SameValue` to itself). `+0`/`-0` differ in bits and
+        // correctly fall through to the slow path below.
+        if x.0.bit_equals(&y.0) {
+            return true;
+        }
+
         // 1. If Type(x) is different from Type(y), return false.
         if x.get_type() != y.get_type() {
             return false;
@@ -214,6 +229,13 @@ impl JsValue {
     /// [spec]: https://tc39.es/ecma262/#sec-samevaluezero
     #[must_use]
     pub fn same_value_zero(x: &Self, y: &Self) -> bool {
+        // Fast path: bit-identical values are `SameValueZero` (including `NaN`).
+        // `+0`/`-0` differ in bits but are `SameValueZero`, so they fall through
+        // to the slow path below which treats them as equal.
+        if x.0.bit_equals(&y.0) {
+            return true;
+        }
+
         if x.get_type() != y.get_type() {
             return false;
         }

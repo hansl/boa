@@ -92,6 +92,67 @@ fn abstract_equality_comparison() {
     ]);
 }
 
+#[test]
+fn strict_equality_comparison() {
+    run_test_actions([
+        // Identical primitives are strictly equal...
+        TestAction::assert("1 === 1"),
+        TestAction::assert("1 === 1.0"),
+        TestAction::assert("1.5 === 1.5"),
+        TestAction::assert("true === true"),
+        TestAction::assert("null === null"),
+        TestAction::assert("undefined === undefined"),
+        TestAction::assert("Infinity === Infinity"),
+        TestAction::assert("-Infinity === -Infinity"),
+        // ...but `NaN` is never strictly equal to itself.
+        TestAction::assert("NaN !== NaN"),
+        TestAction::assert("(0 / 0) !== (0 / 0)"),
+        // `+0` and `-0` are strictly equal.
+        TestAction::assert("+0 === -0"),
+        TestAction::assert("-0 === +0"),
+        // Cross-type comparisons are never strictly equal.
+        TestAction::assert("Infinity !== -Infinity"),
+        TestAction::assert("null !== undefined"),
+        TestAction::assert("true !== 1"),
+        TestAction::assert("1n !== 1"),
+        // Strings compare by value, even across separate allocations.
+        TestAction::assert("'foo' === 'foo'"),
+        TestAction::assert("('fo' + 'o') === 'foo'"),
+        TestAction::assert("'foo' !== 'bar'"),
+        // Objects and symbols compare by identity.
+        TestAction::assert("o = {}; o === o"),
+        TestAction::assert("({}) !== ({})"),
+        TestAction::assert("s = Symbol(); s === s"),
+        TestAction::assert("Symbol() !== Symbol()"),
+        // BigInt compares by value.
+        TestAction::assert("1n === 1n"),
+        TestAction::assert("1n !== 2n"),
+    ]);
+}
+
+#[test]
+fn same_value_and_same_value_zero() {
+    run_test_actions([
+        // `Object.is` is SameValue: `NaN` is the same as `NaN`, but `+0`/`-0` differ.
+        TestAction::assert("Object.is(NaN, NaN)"),
+        TestAction::assert("!Object.is(0, -0)"),
+        TestAction::assert("Object.is(-0, -0)"),
+        TestAction::assert("Object.is(1, 1)"),
+        TestAction::assert("!Object.is(1, 2)"),
+        TestAction::assert("o = {}; Object.is(o, o)"),
+        TestAction::assert("!Object.is({}, {})"),
+        // Set/Map/`Array.includes` use SameValueZero: `NaN` matches `NaN`, `+0` === `-0`.
+        TestAction::assert("new Set([NaN]).has(NaN)"),
+        TestAction::assert("new Set([0]).has(-0)"),
+        TestAction::assert("new Map([[NaN, 7]]).get(NaN) === 7"),
+        TestAction::assert("[NaN].includes(NaN)"),
+        TestAction::assert("[+0].includes(-0)"),
+        // `indexOf` uses strict equality: `NaN` is not found, but `-0` matches `+0`.
+        TestAction::assert("[NaN].indexOf(NaN) === -1"),
+        TestAction::assert("[0].indexOf(-0) === 0"),
+    ]);
+}
+
 /// Helper function to get the hash of a `Value`.
 fn hash_value(value: &JsValue) -> u64 {
     let mut hasher = DefaultHasher::new();

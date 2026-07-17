@@ -430,6 +430,29 @@ impl NanBoxedValue {
         value
     }
 
+    /// Returns `true` if this value is bit-for-bit identical to `other`.
+    ///
+    /// Every JavaScript value has a unique canonical NaN-boxed encoding: all
+    /// `NaN`s are canonicalized by [`bits::tag_f64`] and each type occupies a
+    /// disjoint tag range, so two bit-identical values always denote the same
+    /// value — the same number, the same boolean, or the same
+    /// object/string/symbol/bigint pointer. This makes it a sound fast path for
+    /// identity-based equality, with `NaN` left for the caller to handle via
+    /// [`Self::is_nan`].
+    #[must_use]
+    #[inline(always)]
+    pub(crate) fn bit_equals(&self, other: &Self) -> bool {
+        self.value() == other.value()
+    }
+
+    /// Returns `true` if this value is the floating-point number `NaN`.
+    #[must_use]
+    #[inline(always)]
+    pub(crate) fn is_nan(&self) -> bool {
+        let value = self.value();
+        bits::is_float(value) && f64::from_bits(value).is_nan()
+    }
+
     /// Returns a `InnerValue` from a Null.
     #[must_use]
     #[inline(always)]

@@ -139,6 +139,30 @@ impl EnumBasedValue {
         matches!(self, Self::Float64(_))
     }
 
+    /// Returns `true` if this value is identical to `other` for the cases that
+    /// can be compared cheaply (primitives and object identity), mirroring
+    /// `NanBoxedValue::bit_equals`. Values that would need a deeper comparison
+    /// return `false`, so the caller falls back to the slow path.
+    #[must_use]
+    #[inline]
+    pub(crate) fn bit_equals(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Undefined, Self::Undefined) | (Self::Null, Self::Null) => true,
+            (Self::Boolean(a), Self::Boolean(b)) => a == b,
+            (Self::Integer32(a), Self::Integer32(b)) => a == b,
+            (Self::Float64(a), Self::Float64(b)) => a.to_bits() == b.to_bits(),
+            (Self::Object(a), Self::Object(b)) => JsObject::equals(a, b),
+            _ => false,
+        }
+    }
+
+    /// Returns `true` if this value is the floating-point number `NaN`.
+    #[must_use]
+    #[inline]
+    pub(crate) fn is_nan(&self) -> bool {
+        matches!(self, Self::Float64(value) if value.is_nan())
+    }
+
     /// Returns true if a value is negative zero (`-0`).
     #[must_use]
     #[inline]

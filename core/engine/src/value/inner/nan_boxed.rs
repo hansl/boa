@@ -453,6 +453,35 @@ impl NanBoxedValue {
         bits::is_float(value) && f64::from_bits(value).is_nan()
     }
 
+    /// Compares two same-typed, non-`Number` values for equality without
+    /// cloning their pointer payloads (`String`/`BigInt`/`Object`/`Symbol`).
+    ///
+    /// # Preconditions
+    ///
+    /// `self` and `other` must have the same [`Type`], and it must not be
+    /// `Number`; callers guarantee this (see [`JsValue::strict_equals`]). This
+    /// is only reached when the two NaN-boxed words differ, so the singleton
+    /// types (`Boolean`/`Null`/`Undefined`) necessarily compare unequal.
+    ///
+    /// [`JsValue::strict_equals`]: crate::JsValue::strict_equals
+    #[must_use]
+    #[inline]
+    pub(crate) fn same_value_non_number(&self, other: &Self) -> bool {
+        // SAFETY: `other` shares `self`'s tag (caller precondition), so each
+        // `*_unchecked` reconstruction reads a pointer of the correct type. Every
+        // `ManuallyDrop` is only borrowed for the comparison — never dropped or
+        // moved out of — so no refcount is touched.
+        match self.get_type() {
+            Type::String => unsafe { *self.as_string_unchecked() == *other.as_string_unchecked() },
+            Type::BigInt => unsafe { *self.as_bigint_unchecked() == *other.as_bigint_unchecked() },
+            Type::Object => unsafe {
+                JsObject::equals(&self.as_object_unchecked(), &other.as_object_unchecked())
+            },
+            Type::Symbol => unsafe { *self.as_symbol_unchecked() == *other.as_symbol_unchecked() },
+            Type::Boolean | Type::Null | Type::Undefined | Type::Number => false,
+        }
+    }
+
     /// Returns a `InnerValue` from a Null.
     #[must_use]
     #[inline(always)]
@@ -654,6 +683,15 @@ impl NanBoxedValue {
             bits::VALUE_TRUE => Some(true),
             _ => None,
         }
+    }
+
+    /// Returns the value as an `f64` if it is a number (`Integer32` or
+    /// `Float64`), without cloning. Integers are converted exactly.
+    #[must_use]
+    #[inline(always)]
+    pub(crate) fn as_number(&self) -> Option<f64> {
+        self.as_float64()
+            .or_else(|| self.as_integer32().map(f64::from))
     }
 
     /// Returns the value as a boxed [`JsBigInt`].

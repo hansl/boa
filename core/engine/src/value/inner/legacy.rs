@@ -163,6 +163,33 @@ impl EnumBasedValue {
         matches!(self, Self::Float64(value) if value.is_nan())
     }
 
+    /// Returns the value as an `f64` if it is a number (`Integer32` or
+    /// `Float64`), without cloning. Integers are converted exactly.
+    #[must_use]
+    #[inline]
+    pub(crate) fn as_number(&self) -> Option<f64> {
+        match self {
+            Self::Integer32(i) => Some(f64::from(*i)),
+            Self::Float64(f) => Some(*f),
+            _ => None,
+        }
+    }
+
+    /// Compares two same-typed, non-`Number` values for equality without
+    /// cloning their pointer payloads. See the NaN-boxed implementation for the
+    /// precondition contract.
+    #[must_use]
+    #[inline]
+    pub(crate) fn same_value_non_number(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::String(a), Self::String(b)) => a == b,
+            (Self::BigInt(a), Self::BigInt(b)) => a == b,
+            (Self::Object(a), Self::Object(b)) => JsObject::equals(a, b),
+            (Self::Symbol(a), Self::Symbol(b)) => a == b,
+            _ => false,
+        }
+    }
+
     /// Returns true if a value is negative zero (`-0`).
     #[must_use]
     #[inline]

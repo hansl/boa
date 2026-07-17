@@ -46,24 +46,13 @@ impl JsValue {
             return false;
         }
 
-        match (self.variant(), other.variant()) {
-            // 2. If Type(x) is Number or BigInt, then
-            //    a. Return ! Type(x)::equal(x, y).
-            (JsVariant::BigInt(x), JsVariant::BigInt(y)) => JsBigInt::equal(&x, &y),
-            (JsVariant::Float64(x), JsVariant::Float64(y)) => Number::equal(x, y),
-            (JsVariant::Float64(x), JsVariant::Integer32(y)) => Number::equal(x, f64::from(y)),
-            (JsVariant::Integer32(x), JsVariant::Float64(y)) => Number::equal(f64::from(x), y),
-            (JsVariant::Integer32(x), JsVariant::Integer32(y)) => x == y,
-
-            //Null has to be handled specially because "typeof null" returns object and if we managed
-            //this without a special case we would compare self and other as if they were actually
-            //objects which unfortunately fails
-            //Specification Link: https://tc39.es/ecma262/#sec-typeof-operator
-            (JsVariant::Null, JsVariant::Null) => true,
-
-            // 3. Return ! SameValueNonNumeric(x, y).
-            (_, _) => Self::same_value_non_numeric(self, other),
+        // Same type but not bit-identical. Compare by value/identity without
+        // building `JsVariant`s, which would clone the Gc/`JsString` pointer
+        // payloads (e.g. two distinct objects, or two equal-valued strings).
+        if let (Some(x), Some(y)) = (self.0.as_number(), other.0.as_number()) {
+            return Number::equal(x, y);
         }
+        self.0.same_value_non_number(&other.0)
     }
 
     /// Abstract equality comparison.
@@ -204,18 +193,11 @@ impl JsValue {
             return false;
         }
 
-        match (x.variant(), y.variant()) {
-            // 2. If Type(x) is Number or BigInt, then
-            //    a. Return ! Type(x)::SameValue(x, y).
-            (JsVariant::BigInt(x), JsVariant::BigInt(y)) => JsBigInt::same_value(&x, &y),
-            (JsVariant::Float64(x), JsVariant::Float64(y)) => Number::same_value(x, y),
-            (JsVariant::Float64(x), JsVariant::Integer32(y)) => Number::same_value(x, f64::from(y)),
-            (JsVariant::Integer32(x), JsVariant::Float64(y)) => Number::same_value(f64::from(x), y),
-            (JsVariant::Integer32(x), JsVariant::Integer32(y)) => x == y,
-
-            // 3. Return ! SameValueNonNumeric(x, y).
-            (_, _) => Self::same_value_non_numeric(x, y),
+        // Same type but not bit-identical; compare without cloning payloads.
+        if let (Some(a), Some(b)) = (x.0.as_number(), y.0.as_number()) {
+            return Number::same_value(a, b);
         }
+        x.0.same_value_non_number(&y.0)
     }
 
     /// The internal comparison abstract operation `SameValueZero(x, y)`,
@@ -240,36 +222,10 @@ impl JsValue {
             return false;
         }
 
-        match (x.variant(), y.variant()) {
-            // 2. If Type(x) is Number or BigInt, then
-            //    a. Return ! Type(x)::SameValueZero(x, y).
-            (JsVariant::BigInt(x), JsVariant::BigInt(y)) => JsBigInt::same_value_zero(&x, &y),
-
-            (JsVariant::Float64(x), JsVariant::Float64(y)) => Number::same_value_zero(x, y),
-            (JsVariant::Float64(x), JsVariant::Integer32(y)) => {
-                Number::same_value_zero(x, f64::from(y))
-            }
-            (JsVariant::Integer32(x), JsVariant::Float64(y)) => {
-                Number::same_value_zero(f64::from(x), y)
-            }
-            (JsVariant::Integer32(x), JsVariant::Integer32(y)) => x == y,
-
-            // 3. Return ! SameValueNonNumeric(x, y).
-            (_, _) => Self::same_value_non_numeric(x, y),
+        // Same type but not bit-identical; compare without cloning payloads.
+        if let (Some(a), Some(b)) = (x.0.as_number(), y.0.as_number()) {
+            return Number::same_value_zero(a, b);
         }
-    }
-
-    fn same_value_non_numeric(x: &Self, y: &Self) -> bool {
-        debug_assert_eq!(x.get_type(), y.get_type());
-        match (x.variant(), y.variant()) {
-            (JsVariant::Null, JsVariant::Null) | (JsVariant::Undefined, JsVariant::Undefined) => {
-                true
-            }
-            (JsVariant::String(x), JsVariant::String(y)) => x == y,
-            (JsVariant::Boolean(x), JsVariant::Boolean(y)) => x == y,
-            (JsVariant::Object(x), JsVariant::Object(y)) => JsObject::equals(&x, &y),
-            (JsVariant::Symbol(x), JsVariant::Symbol(y)) => x == y,
-            _ => false,
-        }
+        x.0.same_value_non_number(&y.0)
     }
 }
